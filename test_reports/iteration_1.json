@@ -1,0 +1,41 @@
+{
+  "summary": "Comprehensive backend testing of DocIntel API: auth (register/login/me), documents (upload/list/get/file/reprocess/delete), and stats. 31/31 tests passed including real AI extraction via Claude Sonnet 4.5 + Emergent Object Storage. AI correctly classified uploaded invoice as 'invoice' with valid structured JSON, summary, and confidence score. Auth boundaries (401 without token), user isolation (other users get 404), file content-type passthrough, query-param token auth for /file, and soft-delete behavior all verified.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/register & /api/auth/login", "issue": "Returns 200 OK for register; convention is 201 Created for resource creation. Not breaking."},
+      {"endpoint": "GET /api/auth/me (no auth)", "issue": "Returns 403 (HTTPBearer default) rather than the documented 401 when Authorization header is entirely absent. With invalid token it correctly returns 401. Cosmetic but worth aligning (set HTTPBearer(auto_error=False) is already in code, and code raises 401, but FastAPI's dependency still returns 403 for missing creds when auto_error=False short-circuits — current behavior is 403 only for GET /auth/me without header). Frontend should treat 401/403 equivalently."},
+      {"endpoint": "DELETE /api/documents/{id}", "issue": "Allows deletion of already soft-deleted docs (matched_count > 0 because filter doesn't exclude is_deleted). Idempotent but could be tightened."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": [
+    "/app/backend/tests/test_docintel_api.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Return 201 from POST /auth/register and POST /documents for REST correctness.",
+    "(Optional) Standardize 401 vs 403 for missing/invalid bearer token on /auth/me.",
+    "(Optional) Exclude soft-deleted docs from DELETE filter so re-deleting returns 404."
+  ],
+  "critical_code_review_comments": [
+    "server.py is ~470 lines and still single-file; acceptable now but split into routers/services if it grows further.",
+    "init_storage() is sync `requests.post` called inside the async event loop on startup — works but blocks the loop briefly. Consider `httpx.AsyncClient` or `run_in_executor` for storage I/O.",
+    "put_object/get_object are sync requests called from async paths (upload + AI processing background task). Background task path is fine, but the upload endpoint blocks the event loop for the duration of the storage PUT (up to 120s timeout). Move to async HTTP client or `asyncio.to_thread`.",
+    "process_document catches all exceptions broadly — good, but JSONDecodeError caught only when AI returns truly invalid JSON; partial/markdown-fenced JSON is already handled via _strip_json.",
+    "GET /documents/{id}/file accepts token in query string — this leaks tokens to server logs / browser history. Acceptable for img/iframe src usage but document risk; consider short-lived signed URLs.",
+    "Storage path includes user_id — good for organization; but storage_path is stored in DB and used directly in download — ensure storage ACL/key prevents cross-tenant access at storage layer too (defense in depth).",
+    "No rate limiting on /auth/login — brute force risk.",
+    "EMERGENT_LLM_KEY and JWT_SECRET are committed in .env (expected for dev env)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_docintel_api.py"
+  ],
+  "success_rate": {"backend": "100% (31/31)", "frontend": "N/A (not requested)"},
+  "test_credentials": "Seeded user test1@docintel.io / testpass1 confirmed working. Tests also create TEST_-prefixed users dynamically.",
+  "seed_data_creation": "Tests create TEST_-prefixed users (register flow) and upload one invoice_test.txt document per run (soft-deleted at end of run).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend is fully green. Test suite at /app/backend/tests/test_docintel_api.py covers all 10 requested endpoints + auth boundaries + user isolation + AI extraction (real Claude Sonnet 4.5 call, ~10-15s). When re-running, ensure storage service and EMERGENT_LLM_KEY are reachable. AI sometimes takes >15s — polling uses 30 iterations x 2s = 60s window. test_document_processing_completes asserts doc_type == 'invoice' which depends on AI; if AI service is degraded this test may flake. Soft-deleted docs accumulate in DB under the seeded user; no impact on tests.",
+  "rca of the issue": "N/A — no production issues found. All endpoints behave per spec including the full AI pipeline."
+}

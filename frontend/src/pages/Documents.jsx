@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 import StatusBadge from "../components/StatusBadge";
 import DocTypeBadge from "../components/DocTypeBadge";
-import { Search, Upload, Trash2 } from "lucide-react";
+import { Search, Upload, Trash2, Download } from "lucide-react";
 import { toast } from "sonner";
+import { API } from "../lib/api";
 
 const TYPES = ["all", "claim", "policy", "invoice", "other"];
 const STATUSES = ["all", "processing", "completed", "error"];
@@ -45,6 +46,32 @@ export default function Documents() {
     load();
   };
 
+  const exportData = async (format) => {
+    try {
+      const params = new URLSearchParams({ format });
+      if (docType !== "all") params.set("doc_type", docType);
+      if (status !== "all") params.set("status", status);
+      const token = localStorage.getItem("docintel_token");
+      const res = await fetch(`${API}/documents/export?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error("export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const ts = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+      a.download = `docintel-export-${ts}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Exported ${filtered.length} document${filtered.length === 1 ? "" : "s"} as ${format.toUpperCase()}`);
+    } catch (e) {
+      toast.error("Export failed");
+    }
+  };
+
   return (
     <div data-testid="documents-page">
       <div className="border-b border-zinc-200 px-10 py-8 flex items-end justify-between">
@@ -52,9 +79,29 @@ export default function Documents() {
           <div className="text-xs uppercase tracking-[0.2em] font-semibold text-zinc-500 mb-3">§ Documents</div>
           <h1 className="font-display text-4xl tracking-tighter font-medium">All documents</h1>
         </div>
-        <Link to="/app/upload" className="bg-[#0047FF] hover:bg-[#0035CC] text-white px-5 py-2.5 text-sm font-medium flex items-center gap-2" data-testid="documents-upload-cta">
-          <Upload className="w-4 h-4" /> Upload
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportData("json")}
+            disabled={!docs.length}
+            className="flex items-center gap-1.5 text-xs border border-zinc-300 px-3 py-2.5 hover:border-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            data-testid="documents-export-json"
+            title="Export filtered as JSON"
+          >
+            <Download className="w-3.5 h-3.5" /> JSON
+          </button>
+          <button
+            onClick={() => exportData("csv")}
+            disabled={!docs.length}
+            className="flex items-center gap-1.5 text-xs border border-zinc-300 px-3 py-2.5 hover:border-zinc-900 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            data-testid="documents-export-csv"
+            title="Export filtered as CSV"
+          >
+            <Download className="w-3.5 h-3.5" /> CSV
+          </button>
+          <Link to="/app/upload" className="bg-[#0047FF] hover:bg-[#0035CC] text-white px-5 py-2.5 text-sm font-medium flex items-center gap-2" data-testid="documents-upload-cta">
+            <Upload className="w-4 h-4" /> Upload
+          </Link>
+        </div>
       </div>
 
       {/* FILTERS */}

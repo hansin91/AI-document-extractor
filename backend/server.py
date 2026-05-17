@@ -15,9 +15,12 @@ import jwt
 import requests
 import io
 from pypdf import PdfReader
-from emergentintegrations.llm.chat import LlmChat, UserMessage
+from emergentintegrations.llm.chat import LlmChat, UserMessage, FileContentWithMimeType
 import json
 import re
+import tempfile
+import csv
+import io as stdio
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -106,6 +109,9 @@ class DocumentPublic(BaseModel):
     summary: Optional[str] = None
     extracted_data: Optional[Dict[str, Any]] = None
     error_message: Optional[str] = None
+    processed_with: Optional[str] = None
+    risk_flags: Optional[List[str]] = None
+    action_items: Optional[List[str]] = None
     created_at: str
     updated_at: str
 
@@ -186,30 +192,60 @@ def _strip_json(s: str) -> str:
 async def process_document(doc_id: str, storage_path: str, content_type: str, filename: str):
     try:
         data, _ = get_object(storage_path)
+        text = ""
+        use_vision = False
+
         if content_type == "application/pdf":
             text = _extract_text_from_pdf(data)
+            # OCR fallback: if PDF has no extractable text (scanned image PDF), route to Gemini vision
+            if len(text.strip()) < 40:
+                logger.info(f"Doc {doc_id}: PDF text minimal ({len(text.strip())} chars), falling back to Gemini OCR")
+                use_vision = True
         elif content_type.startswith("text/"):
             text = data.decode("utf-8", errors="ignore")
+        elif content_type.startswith("image/"):
+            use_vision = True
         else:
-            # Image or other binary - we don't OCR; ask model to handle from filename + best effort
             text = f"[Binary file: {filename}, content-type: {content_type}]"
 
-        if not text.strip():
-            text = f"[Empty or unreadable file: {filename}]"
+        parsed = None
 
-        # Truncate to safe length
-        text = text[:60000]
-
-        chat = LlmChat(
-            api_key=EMERGENT_KEY,
-            session_id=f"doc-{doc_id}",
-            system_message=EXTRACTION_SYSTEM_PROMPT,
-        ).with_model("anthropic", "claude-sonnet-4-5-20250929")
-
-        msg = UserMessage(text=f"Analyze this document (filename: {filename}). Document content:\n\n{text}\n\nReturn the JSON analysis now.")
-        response = await chat.send_message(msg)
-        clean = _strip_json(response)
-        parsed = json.loads(clean)
+        if use_vision:
+            # Write to temp file for Gemini FileContentWithMimeType
+            suffix = "." + (filename.split(".")[-1] if "." in filename else "bin")
+            with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as tmp:
+                tmp.write(data)
+                tmp_path = tmp.name
+            try:
+                vision_chat = LlmChat(
+                    api_key=EMERGENT_KEY,
+                    session_id=f"doc-vision-{doc_id}",
+                    system_message=EXTRACTION_SYSTEM_PROMPT,
+                ).with_model("gemini", "gemini-2.5-flash")
+                file_attach = FileContentWithMimeType(file_path=tmp_path, mime_type=content_type)
+                vmsg = UserMessage(
+                    text=f"Analyze the attached document (filename: {filename}). Use OCR/vision to read its contents. Return the JSON analysis now.",
+                    file_contents=[file_attach],
+                )
+                response = await vision_chat.send_message(vmsg)
+                parsed = json.loads(_strip_json(response))
+            finally:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+        else:
+            if not text.strip():
+                text = f"[Empty or unreadable file: {filename}]"
+            text = text[:60000]
+            chat = LlmChat(
+                api_key=EMERGENT_KEY,
+                session_id=f"doc-{doc_id}",
+                system_message=EXTRACTION_SYSTEM_PROMPT,
+            ).with_model("anthropic", "claude-sonnet-4-5-20250929")
+            msg = UserMessage(text=f"Analyze this document (filename: {filename}). Document content:\n\n{text}\n\nReturn the JSON analysis now.")
+            response = await chat.send_message(msg)
+            parsed = json.loads(_strip_json(response))
 
         await db.documents.update_one(
             {"id": doc_id},
@@ -221,10 +257,11 @@ async def process_document(doc_id: str, storage_path: str, content_type: str, fi
                 "extracted_data": parsed.get("extracted_data") or {},
                 "risk_flags": parsed.get("risk_flags") or [],
                 "action_items": parsed.get("action_items") or [],
+                "processed_with": "gemini-2.5-flash-vision" if use_vision else "claude-sonnet-4-5",
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             }}
         )
-        logger.info(f"Document {doc_id} processed successfully")
+        logger.info(f"Document {doc_id} processed successfully ({'vision' if use_vision else 'text'})")
     except json.JSONDecodeError as e:
         logger.error(f"JSON decode failed for {doc_id}: {e}")
         await db.documents.update_one(
@@ -342,7 +379,7 @@ async def upload_document(
 
     background_tasks.add_task(process_document, doc_id, result["path"], ct, doc["filename"])
 
-    return DocumentPublic(**{k: doc[k] for k in DocumentPublic.model_fields.keys()})
+    return DocumentPublic(**{k: doc.get(k) for k in DocumentPublic.model_fields.keys()})
 
 @api_router.get("/documents", response_model=List[DocumentPublic])
 async def list_documents(
@@ -357,6 +394,67 @@ async def list_documents(
         q["status"] = status
     docs = await db.documents.find(q, {"_id": 0}).sort("created_at", -1).to_list(500)
     return [DocumentPublic(**{k: d.get(k) for k in DocumentPublic.model_fields.keys()}) for d in docs]
+
+@api_router.get("/documents/export")
+async def export_documents(
+    user=Depends(get_current_user),
+    format: str = Query("json", regex="^(json|csv)$"),
+    doc_type: Optional[str] = Query(None),
+    status: Optional[str] = Query(None),
+):
+    q: Dict[str, Any] = {"user_id": user["id"], "is_deleted": False}
+    if doc_type and doc_type != "all":
+        q["doc_type"] = doc_type
+    if status and status != "all":
+        q["status"] = status
+    docs = await db.documents.find(q, {"_id": 0, "user_id": 0, "storage_path": 0, "is_deleted": 0}).sort("created_at", -1).to_list(2000)
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    if format == "json":
+        body = json.dumps(docs, indent=2, default=str).encode("utf-8")
+        return Response(
+            content=body,
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="docintel-export-{ts}.json"'},
+        )
+
+    # CSV: flatten useful columns
+    buf = stdio.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "id", "filename", "doc_type", "status", "classification_confidence",
+        "summary", "size_bytes", "content_type", "processed_with",
+        "key_fields", "parties", "dates", "amounts", "line_items",
+        "risk_flags", "action_items", "created_at", "updated_at",
+    ])
+    for d in docs:
+        ed = d.get("extracted_data") or {}
+        writer.writerow([
+            d.get("id", ""),
+            d.get("filename", ""),
+            d.get("doc_type") or "",
+            d.get("status") or "",
+            d.get("classification_confidence") if d.get("classification_confidence") is not None else "",
+            (d.get("summary") or "").replace("\n", " "),
+            d.get("size", ""),
+            d.get("content_type", ""),
+            d.get("processed_with") or "",
+            json.dumps(ed.get("key_fields") or {}, default=str),
+            json.dumps(ed.get("parties") or [], default=str),
+            json.dumps(ed.get("dates") or [], default=str),
+            json.dumps(ed.get("amounts") or [], default=str),
+            json.dumps(ed.get("line_items") or [], default=str),
+            json.dumps(d.get("risk_flags") or [], default=str),
+            json.dumps(d.get("action_items") or [], default=str),
+            d.get("created_at", ""),
+            d.get("updated_at", ""),
+        ])
+    body = buf.getvalue().encode("utf-8")
+    return Response(
+        content=body,
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="docintel-export-{ts}.csv"'},
+    )
 
 @api_router.get("/documents/{doc_id}", response_model=DocumentPublic)
 async def get_document(doc_id: str, user=Depends(get_current_user)):

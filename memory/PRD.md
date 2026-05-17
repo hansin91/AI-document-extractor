@@ -36,6 +36,11 @@
 - ✅ Auto-refresh polling for in-flight processing docs
 - ✅ Backend test suite: 31/31 passing
 
+## Implemented (2026-02 — v0.2 Ops features)
+- ✅ Bulk JSON + CSV export with current filters (`GET /api/documents/export?format=json|csv`)
+- ✅ OCR fallback via Gemini 2.5 Flash vision for image files and image-only PDFs
+- ✅ `processed_with` field surfaces which model handled each doc
+
 ## Backlog (Prioritized)
 ### P0
 - _(none — MVP fully functional)_

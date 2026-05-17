@@ -63,6 +63,11 @@ export default function DocumentDetail() {
                 </span>
               )}
               <span className="text-xs font-mono text-zinc-500">{(doc.size / 1024).toFixed(1)} KB</span>
+              {doc.processed_with && (
+                <span className="text-xs font-mono text-zinc-500" data-testid="doc-processed-with">
+                  via <span className="text-zinc-900">{doc.processed_with}</span>
+                </span>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">

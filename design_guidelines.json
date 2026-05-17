@@ -1,0 +1,144 @@
+{
+  "theme": "light",
+  "archetype": "Archetype 4: Swiss & High-Contrast",
+  "typography": {
+    "fonts": {
+      "heading": "Clash Display, sans-serif",
+      "body": "IBM Plex Sans, sans-serif",
+      "mono": "IBM Plex Mono, monospace"
+    },
+    "hierarchy": {
+      "h1": "text-5xl sm:text-6xl tracking-tighter leading-none font-medium",
+      "h2": "text-3xl sm:text-4xl tracking-tight leading-none font-medium",
+      "h3": "text-xl sm:text-2xl tracking-tight font-medium",
+      "h4": "text-lg sm:text-xl font-medium",
+      "body": "text-base leading-relaxed",
+      "small": "text-sm",
+      "overline": "text-xs uppercase tracking-[0.2em] font-semibold"
+    },
+    "rules": [
+      "No generic sans (Inter/Roboto) for headings. Never.",
+      "Headings must use tight letter spacing (tracking-tight or tracking-tighter).",
+      "Never center headings by default. Use left-alignment for strict Swiss feel.",
+      "Overlines must be uppercase, tiny, and widely spaced."
+    ]
+  },
+  "colors": {
+    "background": {
+      "primary": "#FFFFFF",
+      "secondary": "#F4F4F5",
+      "tertiary": "#E4E4E7"
+    },
+    "surface": {
+      "card": "#FFFFFF",
+      "panel": "#FAFAFA"
+    },
+    "text": {
+      "primary": "#09090B",
+      "secondary": "#52525B",
+      "muted": "#A1A1AA"
+    },
+    "border": {
+      "default": "#E4E4E7",
+      "strong": "#18181B"
+    },
+    "brand": {
+      "primary": "#0047FF",
+      "primary_hover": "#0035CC",
+      "accent": "#FF2A00",
+      "success": "#00C853",
+      "warning": "#FFD600",
+      "error": "#FF2A00"
+    },
+    "rules": [
+      "Color is Function Only. 95% of the UI must be monochrome.",
+      "Use Electric Cobalt (#0047FF) only to guide primary action.",
+      "Never use pure black; use tinted #09090B.",
+      "Ensure minimum 4.5:1 contrast ratio for normal text."
+    ]
+  },
+  "layout_and_spacing": {
+    "spacing_scale": "Tailwind standard (p-1 to p-64)",
+    "marketing_page": {
+      "grid": "grid-cols-1 md:grid-cols-12 gap-8",
+      "philosophy": "Swiss Grid. Use overlapping elements, asymmetrical spans (e.g., col-span-8 and col-span-4).",
+      "borders": "Visible grid borders (border-r, border-b) to expose the skeleton."
+    },
+    "dashboard": {
+      "grid": "grid-cols-1 md:grid-cols-4 gap-4",
+      "philosophy": "Control Room Grid. Dense, data correlation, high scanability.",
+      "borders": "Grid borders. Exposed skeleton. Flat solid backgrounds."
+    },
+    "rules": [
+      "Generous Spacing Philosophy for marketing (p-12 to p-32).",
+      "Containers with borders MUST have internal padding (p-6 or p-8) to prevent text collision.",
+      "Maximum image height on mobile is 80vh."
+    ]
+  },
+  "components": {
+    "marketing": {
+      "strategy": "Pure HTML + Tailwind CSS. Avoid Shadcn for landing page layout.",
+      "hero_overlay": "Gradient overlay only if needed, max bg-white/40.",
+      "surfaces": "Grid Borders: Expose the skeleton. border-collapse style layout."
+    },
+    "dashboard": {
+      "strategy": "Shadcn UI components, heavily customized.",
+      "cards": "Flat background, 1px subtle border, no shadow. Hover: slight lift, shadow-sm.",
+      "tables": "Dense, crisp borders. Left-aligned data.",
+      "forms": "Use Shadcn Input, Select, Checkbox. Flat rectangles, no pill shapes."
+    },
+    "rules": [
+      "NO Card components for marketing - use raw HTML elements.",
+      "Go cardless, rectangular, dense styles for dashboards.",
+      "Border radius maximum is 4px (rounded-sm) for the brutalist tech feel.",
+      "Use Sonner for toasts."
+    ]
+  },
+  "motion": {
+    "hover": "Explicitly set text color on hover. Use a lighter hue of the active state color.",
+    "focus": "Focus states must have HIGHER contrast. focus:ring-2 focus:ring-[#0047FF].",
+    "transitions": "Use specific properties (transition: transform 0.2s ease, opacity 0.2s ease).",
+    "rules": [
+      "Respect prefers-reduced-motion.",
+      "Animations should be minimalist, primarily micro-interactions."
+    ]
+  },
+  "icons": {
+    "library": "lucide-react",
+    "installation": "Already installed, default choice.",
+    "rules": [
+      "Use data-testid on all interactive elements (kebab-case, role-based)."
+    ]
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://static.prod-images.emergentagent.com/jobs/5d811acd-7b9d-4ce4-a7b0-005d95216be3/images/c6b1c946401c045f1417afc3bfae64e5bd1e3a801696f566339441d3c3a0901e.png",
+        "category": "hero",
+        "description": "Abstract 3D floating glass documents with cobalt blue glowing data lines. Use in landing page hero section."
+      },
+      {
+        "url": "https://static.prod-images.emergentagent.com/jobs/5d811acd-7b9d-4ce4-a7b0-005d95216be3/images/9ecd9d028cc28089098d0d46ca2279a34b3c9f289068c023b51cced1ede98ab2.png",
+        "category": "features",
+        "description": "Minimalist structured data representation. Use in landing page features or solution section."
+      },
+      {
+        "url": "https://static.prod-images.emergentagent.com/jobs/5d811acd-7b9d-4ce4-a7b0-005d95216be3/images/56e3d1485edf02b4fa630b86f24c11cae809730dad3cfed9341742eb78ea6bc6.png",
+        "category": "testimonial",
+        "description": "Enterprise operations manager. Use in testimonial or about section."
+      }
+    ],
+    "rules": [
+      "Never use placeholder URLs. Use provided images."
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Load Clash Display, IBM Plex Sans, and IBM Plex Mono from Google Fonts, Fontshare, or local font face.",
+    "Implement a strictly Light theme. Do not add Dark mode.",
+    "Build the landing page with raw HTML/Tailwind for a brutalist, asymmetrical Swiss grid layout. Use visible borders between sections to expose the grid skeleton.",
+    "Build the dashboard using Shadcn UI. Customize Shadcn borders to be sharp (rounded-none or rounded-sm max 4px).",
+    "For the Document Detail view, implement a dense side-by-side layout (PDF/Image viewer on left, Extracted JSON/Key-Value on right).",
+    "Dashboard must feel like an authoritative 'Control Room' - dense, monochrome (95%), with Electric Cobalt blue (#0047FF) used exclusively for primary CTAs and active states.",
+    "Always add data-testid attributes to all interactive elements."
+  ]
+}
